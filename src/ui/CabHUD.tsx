@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
+import type { CameraMode } from '../render/SceneManager';
 import { getAspectRuleText } from '../sim/signaling';
 import type { SignalAspect, TelemetrySnapshot } from '../sim/types';
 
 export interface CabHUDProps {
   telemetry: TelemetrySnapshot;
+  isMuted: boolean;
+  cameraMode: CameraMode;
+  onToggleMute: () => void;
+  onToggleCamera: () => void;
   onThrottleUp: () => void;
   onThrottleDown: () => void;
   onBrakeApply: () => void;
@@ -181,8 +186,27 @@ const MiniFourAspectHead: React.FC<{ aspect: SignalAspect }> = ({ aspect }) => {
   );
 };
 
+const SpeakerIcon: React.FC<{ muted: boolean }> = ({ muted }) =>
+  muted ? (
+    <svg viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5">
+      <path d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM12.293 7.293a1 1 0 011.414 0L15 8.586l1.293-1.293a1 1 0 111.414 1.414L16.414 10l1.293 1.293a1 1 0 01-1.414 1.414L15 11.414l-1.293 1.293a1 1 0 01-1.414-1.414L13.586 10l-1.293-1.293a1 1 0 010-1.414z" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5">
+      <path
+        fillRule="evenodd"
+        d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 2.929a1 1 0 011.414 0A9.972 9.972 0 0119 10a9.972 9.972 0 01-2.929 7.071 1 1 0 01-1.414-1.414A7.971 7.971 0 0017 10c0-2.21-.894-4.208-2.343-5.657a1 1 0 010-1.414zm-2.829 2.828a1 1 0 011.415 0A5.983 5.983 0 0115 10a5.984 5.984 0 01-1.757 4.243 1 1 0 01-1.415-1.415A3.984 3.984 0 0013 10a3.983 3.983 0 00-1.172-2.828 1 1 0 010-1.415z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+
 export const CabHUD: React.FC<CabHUDProps> = ({
   telemetry,
+  isMuted,
+  cameraMode,
+  onToggleMute,
+  onToggleCamera,
   onThrottleUp,
   onThrottleDown,
   onBrakeApply,
@@ -221,7 +245,20 @@ export const CabHUD: React.FC<CabHUDProps> = ({
 
   if (hudHidden) {
     return (
-      <div className="fixed inset-0 pointer-events-none z-20 flex items-start justify-end p-3">
+      <div className="fixed inset-0 pointer-events-none z-20 flex items-start justify-end gap-2 p-3">
+        <button
+          type="button"
+          onClick={onToggleMute}
+          title={isMuted ? 'Unmute Audio' : 'Mute Audio'}
+          aria-label={isMuted ? 'Unmute Audio' : 'Mute Audio'}
+          className={`pointer-events-auto flex items-center gap-1 rounded-xl border backdrop-blur-md px-2.5 py-1.5 text-xs font-semibold shadow-lg cursor-pointer ${
+            isMuted
+              ? 'border-rose-400/50 bg-rose-950/70 text-rose-200'
+              : 'border-white/15 bg-slate-950/65 text-slate-200 hover:bg-slate-900/80'
+          }`}
+        >
+          <SpeakerIcon muted={isMuted} />
+        </button>
         <button
           type="button"
           onClick={() => setHudHidden(false)}
@@ -313,6 +350,31 @@ export const CabHUD: React.FC<CabHUDProps> = ({
               </div>
             )}
 
+            <button
+              type="button"
+              onClick={onToggleCamera}
+              title="Toggle Cab / Chase Camera (C)"
+              className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                cameraMode === 'CHASE'
+                  ? 'border-sky-400/50 bg-sky-500/20 text-sky-200'
+                  : 'border-white/15 bg-slate-900/75 hover:bg-slate-800 text-slate-200'
+              }`}
+            >
+              {cameraMode === 'CAB' ? 'Cab (C)' : 'Chase (C)'}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleMute}
+              title={isMuted ? 'Unmute Audio' : 'Mute Audio'}
+              aria-label={isMuted ? 'Unmute Audio' : 'Mute Audio'}
+              className={`flex items-center justify-center rounded-lg border px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                isMuted
+                  ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                  : 'border-white/15 bg-slate-900/75 hover:bg-slate-800 text-slate-200'
+              }`}
+            >
+              <SpeakerIcon muted={isMuted} />
+            </button>
             <button
               type="button"
               onClick={() => setHudHidden(true)}

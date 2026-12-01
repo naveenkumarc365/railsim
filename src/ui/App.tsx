@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SceneManager } from '../render/SceneManager';
+import { SoundEngine } from '../audio/SoundEngine';
+import { SceneManager, type CameraMode } from '../render/SceneManager';
 import { SimEngine } from '../sim/engine';
 import type { SimulationState, TelemetrySnapshot } from '../sim/types';
 import { CabHUD } from './CabHUD';
@@ -53,6 +54,12 @@ export const App: React.FC = () => {
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const sceneManagerRef = useRef<SceneManager | null>(null);
+  const soundEngineRef = useRef<SoundEngine | null>(null);
+
+  const [isMuted, setIsMuted] = useState(false);
+  const [cameraMode, setCameraMode] = useState<CameraMode>('CAB');
+  const isMutedRef = useRef(false);
+  const cameraModeRef = useRef<CameraMode>('CAB');
 
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(() =>
     engineRef.current!.getSnapshot()
@@ -73,7 +80,12 @@ export const App: React.FC = () => {
     if (!container) return;
 
     const sceneManager = new SceneManager(container, engine.getRoute());
+    sceneManager.setCameraMode(cameraModeRef.current);
     sceneManagerRef.current = sceneManager;
+
+    const soundEngine = new SoundEngine();
+    soundEngine.setMuted(isMutedRef.current);
+    soundEngineRef.current = soundEngine;
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -92,7 +104,9 @@ export const App: React.FC = () => {
       }
 
       engine.step(dt);
-      sceneManager.render(engine.getState(), dt);
+      const simState = engine.getState();
+      sceneManager.render(simState, dt);
+      soundEngine.update(simState, dt);
 
       if (now - lastHudUpdate >= HUD_REFRESH_INTERVAL_MS) {
         lastHudUpdate = now;
@@ -107,11 +121,18 @@ export const App: React.FC = () => {
       cancelAnimationFrame(rafId);
       sceneManager.dispose();
       sceneManagerRef.current = null;
+      soundEngine.dispose();
+      soundEngineRef.current = null;
     };
   }, []);
 
   useEffect(() => {
+    const unlockAudio = () => {
+      soundEngineRef.current?.unlock();
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
+      unlockAudio();
       const engine = engineRef.current;
       if (!engine) return;
 
@@ -177,6 +198,14 @@ export const App: React.FC = () => {
             syncSnapshot();
           }
           break;
+        case 'KeyC':
+          e.preventDefault();
+          if (!e.repeat && sceneManagerRef.current) {
+            const nextMode = sceneManagerRef.current.toggleCameraMode();
+            cameraModeRef.current = nextMode;
+            setCameraMode(nextMode);
+          }
+          break;
       }
     };
 
@@ -187,6 +216,7 @@ export const App: React.FC = () => {
       heldKeysRef.current.delete(e.code);
 
       if (e.code === 'Space') {
+        e.preventDefault();
         engine.setHorn(false);
         syncSnapshot();
       }
@@ -197,15 +227,35 @@ export const App: React.FC = () => {
       engineRef.current?.setHorn(false);
     };
 
+    window.addEventListener('pointerdown', unlockAudio);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
     return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
   }, [syncSnapshot]);
+
+  const handleToggleMute = useCallback(() => {
+    soundEngineRef.current?.unlock();
+    if (soundEngineRef.current) {
+      const nextMuted = soundEngineRef.current.toggleMute();
+      isMutedRef.current = nextMuted;
+      setIsMuted(nextMuted);
+    }
+  }, []);
+
+  const handleToggleCamera = useCallback(() => {
+    soundEngineRef.current?.unlock();
+    if (sceneManagerRef.current) {
+      const nextMode = sceneManagerRef.current.toggleCameraMode();
+      cameraModeRef.current = nextMode;
+      setCameraMode(nextMode);
+    }
+  }, []);
 
   const handleReset = useCallback(() => {
     engineRef.current?.reset();
@@ -227,6 +277,10 @@ export const App: React.FC = () => {
       {/* Compact semi-transparent glassmorphic HUD overlay */}
       <CabHUD
         telemetry={telemetry}
+        isMuted={isMuted}
+        cameraMode={cameraMode}
+        onToggleMute={handleToggleMute}
+        onToggleCamera={handleToggleCamera}
         onThrottleUp={() => {
           engineRef.current?.throttleUp();
           syncSnapshot();
