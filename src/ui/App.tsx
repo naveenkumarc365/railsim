@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { SceneManager } from '../render/SceneManager';
 import { SimEngine } from '../sim/engine';
 import type { TelemetrySnapshot } from '../sim/types';
 import { CabHUD } from './CabHUD';
@@ -10,6 +11,9 @@ export const App: React.FC = () => {
   if (!engineRef.current) {
     engineRef.current = new SimEngine();
   }
+
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const sceneManagerRef = useRef<SceneManager | null>(null);
 
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(() =>
     engineRef.current!.getSnapshot()
@@ -25,15 +29,20 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const container = viewportRef.current;
+    const engine = engineRef.current!;
+    if (!container) return;
+
+    const sceneManager = new SceneManager(container, engine.getRoute());
+    sceneManagerRef.current = sceneManager;
+
     let rafId = 0;
     let lastTime = performance.now();
     let lastHudUpdate = lastTime;
 
     const frame = (now: number) => {
-      const dt = (now - lastTime) / 1000;
+      const dt = Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
-
-      const engine = engineRef.current!;
 
       // Continuous smooth brake ramp when holding A or D
       if (heldKeysRef.current.has('KeyA')) {
@@ -44,6 +53,7 @@ export const App: React.FC = () => {
       }
 
       engine.step(dt);
+      sceneManager.render(engine.getState(), dt);
 
       if (now - lastHudUpdate >= HUD_REFRESH_INTERVAL_MS) {
         lastHudUpdate = now;
@@ -54,7 +64,11 @@ export const App: React.FC = () => {
     };
 
     rafId = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      sceneManager.dispose();
+      sceneManagerRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -62,7 +76,6 @@ export const App: React.FC = () => {
       const engine = engineRef.current;
       if (!engine) return;
 
-      // Ignore inputs if focus is inside an input/textarea
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
@@ -73,8 +86,6 @@ export const App: React.FC = () => {
         return;
       }
 
-      // Prevent key repeat spamming for discrete toggles/notches unless holding W/S slowly?
-      // Discrete notch steps on initial press (or browser repeat) feel responsive:
       switch (e.code) {
         case 'KeyW':
           e.preventDefault();
@@ -158,45 +169,51 @@ export const App: React.FC = () => {
   }, [syncSnapshot]);
 
   return (
-    <CabHUD
-      telemetry={telemetry}
-      onThrottleUp={() => {
-        engineRef.current?.throttleUp();
-        syncSnapshot();
-      }}
-      onThrottleDown={() => {
-        engineRef.current?.throttleDown();
-        syncSnapshot();
-      }}
-      onBrakeApply={() => {
-        engineRef.current?.brakeApply(0.1);
-        syncSnapshot();
-      }}
-      onBrakeRelease={() => {
-        engineRef.current?.brakeRelease(0.1);
-        syncSnapshot();
-      }}
-      onEmergencyBrake={() => {
-        engineRef.current?.triggerEmergencyBrake();
-        syncSnapshot();
-      }}
-      onReleaseEmergencyBrake={() => {
-        engineRef.current?.releaseEmergencyBrake();
-        syncSnapshot();
-      }}
-      onToggleDoors={() => {
-        engineRef.current?.toggleDoors();
-        syncSnapshot();
-      }}
-      onToggleHeadlight={() => {
-        engineRef.current?.toggleHeadlight();
-        syncSnapshot();
-      }}
-      onReset={() => {
-        engineRef.current?.reset();
-        syncSnapshot();
-      }}
-    />
+    <div className="fixed inset-0 bg-slate-950 overflow-hidden">
+      {/* Full-screen Three.js 3D cab viewport */}
+      <div ref={viewportRef} className="absolute inset-0 w-full h-full" />
+
+      {/* Compact semi-transparent glassmorphic HUD overlay */}
+      <CabHUD
+        telemetry={telemetry}
+        onThrottleUp={() => {
+          engineRef.current?.throttleUp();
+          syncSnapshot();
+        }}
+        onThrottleDown={() => {
+          engineRef.current?.throttleDown();
+          syncSnapshot();
+        }}
+        onBrakeApply={() => {
+          engineRef.current?.brakeApply(0.1);
+          syncSnapshot();
+        }}
+        onBrakeRelease={() => {
+          engineRef.current?.brakeRelease(0.1);
+          syncSnapshot();
+        }}
+        onEmergencyBrake={() => {
+          engineRef.current?.triggerEmergencyBrake();
+          syncSnapshot();
+        }}
+        onReleaseEmergencyBrake={() => {
+          engineRef.current?.releaseEmergencyBrake();
+          syncSnapshot();
+        }}
+        onToggleDoors={() => {
+          engineRef.current?.toggleDoors();
+          syncSnapshot();
+        }}
+        onToggleHeadlight={() => {
+          engineRef.current?.toggleHeadlight();
+          syncSnapshot();
+        }}
+        onReset={() => {
+          engineRef.current?.reset();
+          syncSnapshot();
+        }}
+      />
+    </div>
   );
 };
 export default App;
