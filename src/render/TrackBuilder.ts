@@ -138,6 +138,49 @@ function createStopBoardTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createSpeedBoardTexture(limitKmh: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  // Circular yellow Indian Railways speed board with black border & digits
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.arc(128, 128, 122, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#09090b';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(128, 128, 112, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#09090b';
+  ctx.font = limitKmh >= 100 ? 'bold 96px sans-serif' : 'bold 112px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(limitKmh), 128, 134);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createStripedSpeedPostTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#f8fafc' : '#09090b';
+    ctx.fillRect(0, i * 32, 32, 32);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 interface RingMeshBuffer {
   mesh: THREE.Mesh;
   geometry: THREE.BufferGeometry;
@@ -274,6 +317,7 @@ export class TrackBuilder {
 
   // Station platforms + boards
   private readonly stations: StationObject[] = [];
+  private readonly speedBoards: Array<{ distanceM: number; group: THREE.Group }> = [];
 
   // Shared materials/textures for clean disposal
   private readonly disposables: Array<{ dispose: () => void }> = [];
@@ -335,6 +379,7 @@ export class TrackBuilder {
 
     this.initOHEPool();
     this.initStations();
+    this.initSpeedBoards();
 
     // Populate initial window around s = 0
     this.update(0);
@@ -485,9 +530,15 @@ export class TrackBuilder {
 
     for (const station of this.route.stations) {
       const group = new THREE.Group();
-      const halfLen = station.platformLengthM * 0.5;
-      const startS = Math.max(-40, station.distanceM - halfLen);
-      const endS = Math.min(this.route.lengthM + 120, station.distanceM + halfLen);
+      // Place KGI and RMGM platforms so stopMarkerM sits right at the far end of the platform
+      const isOrigin = station.distanceM === 0;
+      const startS = isOrigin
+        ? -30
+        : station.stopMarkerM - station.platformLengthM + 25;
+      const endS = isOrigin
+        ? station.platformLengthM - 30
+        : station.stopMarkerM + 25;
+      const midPlatformS = (startS + endS) * 0.5;
       const segLen = 25;
 
       // Build platform segments along track curvature/gradient on the left side (-1.68m to -8.68m)
@@ -495,10 +546,10 @@ export class TrackBuilder {
         const sNext = Math.min(endS, s + segLen);
         const midS = (s + sNext) * 0.5;
         const len = sNext - s;
-        const p = this.mapper.sampleAt(midS);
+        const p = this.mapper.sampleAt(Math.max(0, midS));
 
         const segGroup = new THREE.Group();
-        segGroup.position.set(p.x, p.y, p.z);
+        segGroup.position.set(p.x, p.y, midS < 0 ? -midS : p.z);
         segGroup.rotation.set(p.pitchRad, -p.headingRad, 0, 'YXZ');
 
         // Main platform deck (height 0.84m above railhead)
@@ -525,9 +576,9 @@ export class TrackBuilder {
 
       // Platform canopy shelter centered over middle 150m
       const canopyHalf = 75;
-      for (let s = station.distanceM - canopyHalf; s < station.distanceM + canopyHalf; s += 25) {
+      for (let s = midPlatformS - canopyHalf; s < midPlatformS + canopyHalf; s += 25) {
         if (s < startS || s > endS - 10) continue;
-        const p = this.mapper.sampleAt(s + 12.5);
+        const p = this.mapper.sampleAt(Math.max(0, s + 12.5));
         const shelter = new THREE.Group();
         shelter.position.set(p.x, p.y, p.z);
         shelter.rotation.set(p.pitchRad, -p.headingRad, 0, 'YXZ');
@@ -556,14 +607,9 @@ export class TrackBuilder {
       const legGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6);
       this.disposables.push(boardTex, boardMat, boardGeo, legGeo);
 
-      const boardOffsets =
-        station.distanceM === 0
-          ? [45, 130, 215]
-          : [
-              station.distanceM - halfLen + 35,
-              station.distanceM,
-              station.distanceM + halfLen - 35,
-            ];
+      const boardOffsets = isOrigin
+        ? [45, 210, 390]
+        : [startS + 55, midPlatformS, endS - 55];
 
       for (const bs of boardOffsets) {
         if (bs < 0) continue;
@@ -585,28 +631,77 @@ export class TrackBuilder {
         group.add(boardGroup);
       }
 
-      // Loco STOP marker board at station.stopMarkerM
+      // Prominent Loco STOP marker board at station.stopMarkerM (far end of KGI/RMGM platforms)
       const pStop = this.mapper.sampleAt(station.stopMarkerM);
       const stopGroup = new THREE.Group();
       stopGroup.position.set(pStop.x, pStop.y, pStop.z);
       stopGroup.rotation.set(pStop.pitchRad, -pStop.headingRad, 0, 'YXZ');
 
-      const stopPlateGeo = new THREE.BoxGeometry(0.7, 0.7, 0.08);
-      const stopPostGeo = new THREE.CylinderGeometry(0.04, 0.04, 2.0, 6);
+      const stopPlateGeo = new THREE.BoxGeometry(0.9, 0.9, 0.09);
+      const stopPostGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6);
       this.disposables.push(stopPlateGeo, stopPostGeo);
 
       const stopPlate = new THREE.Mesh(stopPlateGeo, stopBoardMat);
-      stopPlate.position.set(-1.95, 2.2, 0);
+      stopPlate.position.set(-1.95, 2.55, 0);
       stopGroup.add(stopPlate);
 
       const stopPost = new THREE.Mesh(stopPostGeo, postMat);
-      stopPost.position.set(-1.95, 1.4, 0);
+      stopPost.position.set(-1.95, 1.65, 0);
       stopGroup.add(stopPost);
 
       group.add(stopGroup);
 
       this.root.add(group);
       this.stations.push({ station, group });
+    }
+  }
+
+  private initSpeedBoards(): void {
+    const stripedTex = createStripedSpeedPostTexture();
+    const postMat = new THREE.MeshStandardMaterial({
+      map: stripedTex,
+      roughness: 0.6,
+    });
+    const backMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.6,
+      metalness: 0.3,
+    });
+    const postGeo = new THREE.CylinderGeometry(0.05, 0.06, 3.0, 8);
+    const backGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.06, 24);
+    const faceGeo = new THREE.CircleGeometry(0.49, 24);
+    this.disposables.push(stripedTex, postMat, backMat, postGeo, backGeo, faceGeo);
+
+    for (const zone of this.route.speedZones) {
+      const dist = zone.startM === 0 ? 35 : zone.startM;
+      const p = this.mapper.sampleAt(dist);
+
+      const boardTex = createSpeedBoardTexture(zone.limitKmh);
+      const faceMat = new THREE.MeshStandardMaterial({
+        map: boardTex,
+        roughness: 0.45,
+      });
+      this.disposables.push(boardTex, faceMat);
+
+      const group = new THREE.Group();
+      group.position.set(p.x, p.y, p.z);
+      group.rotation.set(0, -p.headingRad, 0);
+
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(-2.55, 1.45, 0);
+      group.add(post);
+
+      const back = new THREE.Mesh(backGeo, backMat);
+      back.rotation.x = Math.PI / 2;
+      back.position.set(-2.55, 2.95, 0);
+      group.add(back);
+
+      const face = new THREE.Mesh(faceGeo, faceMat);
+      face.position.set(-2.55, 2.95, 0.035);
+      group.add(face);
+
+      this.root.add(group);
+      this.speedBoards.push({ distanceM: dist, group });
     }
   }
 
@@ -1031,8 +1126,12 @@ export class TrackBuilder {
 
   private updateStationsVisibility(s: number): void {
     for (const item of this.stations) {
-      const dist = Math.abs(item.station.distanceM - s);
-      item.group.visible = dist < 1300;
+      const dist = Math.abs(item.station.stopMarkerM - s);
+      item.group.visible = dist < 1350;
+    }
+    for (const sb of this.speedBoards) {
+      const delta = sb.distanceM - s;
+      sb.group.visible = delta > -80 && delta < 1100;
     }
   }
 

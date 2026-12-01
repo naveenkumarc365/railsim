@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { TrackMapper } from '../sim/track';
 import type { RouteData, SimulationState } from '../sim/types';
+import { SceneryBuilder } from './SceneryBuilder';
+import { SignalMeshManager } from './SignalMesh';
 import { TrackBuilder } from './TrackBuilder';
 
 const CAB_EYE_HEIGHT_M = 3.2; // Indian Railways WAP-7 cab eye-level above railhead
@@ -63,6 +65,8 @@ export class SceneManager {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly mapper: TrackMapper;
   private readonly trackBuilder: TrackBuilder;
+  private readonly signalManager: SignalMeshManager;
+  private readonly sceneryBuilder: SceneryBuilder;
   private readonly skyDome: { mesh: THREE.Mesh; dispose: () => void };
 
   private readonly headlight: THREE.SpotLight;
@@ -89,7 +93,7 @@ export class SceneManager {
 
     this.scene = new THREE.Scene();
     // Sunlit distance fog matching skybox horizon
-    this.scene.fog = new THREE.Fog('#dbeafe', 240, 960);
+    this.scene.fog = new THREE.Fog('#dbeafe', 280, 1150);
 
     this.camera = new THREE.PerspectiveCamera(
       62,
@@ -126,9 +130,17 @@ export class SceneManager {
     this.cabHoodMesh = new THREE.Mesh(hoodGeo, hoodMat);
     this.scene.add(this.cabHoodMesh);
 
-    // Track, sleepers, ballast, OHE masts, terrain, and station platforms
+    // Track, sleepers, ballast, OHE masts, terrain, speed boards, and station platforms
     this.trackBuilder = new TrackBuilder(route);
     this.scene.add(this.trackBuilder.root);
+
+    // 3D 4-aspect signal posts synced to src/sim/signaling.ts
+    this.signalManager = new SignalMeshManager(route, this.mapper);
+    this.scene.add(this.signalManager.root);
+
+    // Lightweight instanced trees, bushes, distant buildings, and boundary walls
+    this.sceneryBuilder = new SceneryBuilder(route, this.mapper);
+    this.scene.add(this.sceneryBuilder.root);
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
@@ -147,8 +159,9 @@ export class SceneManager {
     const s = state.positionM;
     const speedKmh = state.velocityMs * 3.6;
 
-    // Update pooled track, sleepers, OHE masts, and station visibility
+    // Update pooled track, sleepers, OHE masts, station visibility, and live signal aspects
     this.trackBuilder.update(s);
+    this.signalManager.update(state.signals, s);
 
     const pt = this.mapper.sampleAt(s);
     const fx = Math.sin(pt.headingRad);
@@ -197,6 +210,8 @@ export class SceneManager {
     window.removeEventListener('resize', this.handleResize);
     this.resizeObserver.disconnect();
     this.trackBuilder.dispose();
+    this.signalManager.dispose();
+    this.sceneryBuilder.dispose();
     this.skyDome.dispose();
     this.cabHoodMesh.geometry.dispose();
     (this.cabHoodMesh.material as THREE.Material).dispose();

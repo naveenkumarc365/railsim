@@ -330,37 +330,93 @@ export const CabHUD: React.FC<CabHUDProps> = ({
           </div>
         </header>
 
-        {/* Alert banners (SPAD / Terminus) */}
-        {telemetry.spadTriggered && (
-          <div className="pointer-events-auto mx-auto flex items-center gap-4 rounded-xl border border-rose-400/60 bg-rose-950/80 backdrop-blur-md px-4 py-2 text-xs shadow-xl">
-            <span className="font-bold text-rose-200 uppercase">
-              SPAD — Passed {telemetry.spadSignalId} at Danger! Emergency Brake Locked.
-            </span>
-            <button
-              type="button"
-              onClick={onReset}
-              className="rounded-lg bg-rose-600 hover:bg-rose-500 px-3 py-1 font-bold text-white cursor-pointer"
+        {/* Station Stopping (±30m), Dwell Countdown, and Departure Prompts */}
+        {telemetry.nextStation?.atPlatform &&
+          !telemetry.nextStation.isTerminus &&
+          telemetry.speedKmh < 0.5 &&
+          !telemetry.doorsOpen &&
+          !telemetry.nextStation.dwellCompleted && (
+            <div
+              className={`pointer-events-auto mx-auto flex flex-wrap items-center gap-3 rounded-xl border backdrop-blur-md px-4 py-2 text-xs shadow-xl ${
+                Math.abs(telemetry.nextStation.stopMarkerDeltaM) <= 30
+                  ? 'border-emerald-400/50 bg-emerald-950/75 text-emerald-100'
+                  : 'border-amber-400/50 bg-amber-950/75 text-amber-100'
+              }`}
             >
-              Restart
-            </button>
+              {Math.abs(telemetry.nextStation.stopMarkerDeltaM) <= 30 ? (
+                <span className="font-semibold">
+                  At {telemetry.nextStation.name} ({telemetry.nextStation.code}) — Within ±30m Stop
+                  Zone ({telemetry.nextStation.stopMarkerDeltaM >= 0 ? '+' : ''}
+                  {telemetry.nextStation.stopMarkerDeltaM.toFixed(1)}m). Press{' '}
+                  <kbd className="rounded bg-slate-900 px-1.5 py-0.5 font-mono-tabular">O</kbd> to
+                  open doors.
+                </span>
+              ) : (
+                <span className="font-semibold">
+                  At {telemetry.nextStation.code} Platform —{' '}
+                  {Math.abs(telemetry.nextStation.stopMarkerDeltaM).toFixed(1)}m{' '}
+                  {telemetry.nextStation.stopMarkerDeltaM < 0 ? 'short of' : 'past'} STOP marker
+                  (target ±30m). Adjust or press{' '}
+                  <kbd className="rounded bg-slate-900 px-1.5 py-0.5 font-mono-tabular">O</kbd>.
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={onToggleDoors}
+                className="rounded-lg bg-amber-400 hover:bg-amber-300 px-3 py-1 font-bold text-slate-950 cursor-pointer"
+              >
+                Open Doors (O)
+              </button>
+            </div>
+          )}
+
+        {telemetry.runStatus === 'DWELLING' && telemetry.nextStation && (
+          <div className="pointer-events-auto mx-auto flex flex-col gap-1.5 min-w-[300px] rounded-xl border border-amber-400/50 bg-slate-950/80 backdrop-blur-md px-4 py-2.5 text-xs shadow-xl">
+            <div className="flex items-center justify-between gap-4">
+              <span className="font-bold text-amber-300">
+                Boarding at {telemetry.nextStation.name} ({telemetry.nextStation.code})
+              </span>
+              <span className="font-mono-tabular font-bold text-slate-100">
+                {telemetry.nextStation.dwellRemainingS.toFixed(1)}s
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className="h-full bg-amber-400 transition-all duration-100"
+                style={{
+                  width: `${
+                    telemetry.nextStation.dwellSecondsTotal > 0
+                      ? ((telemetry.nextStation.dwellSecondsTotal -
+                          telemetry.nextStation.dwellRemainingS) /
+                          telemetry.nextStation.dwellSecondsTotal) *
+                        100
+                      : 100
+                  }%`,
+                }}
+              />
+            </div>
           </div>
         )}
 
-        {telemetry.runStatus === 'COMPLETED' && (
-          <div className="pointer-events-auto mx-auto flex items-center gap-4 rounded-xl border border-emerald-400/60 bg-emerald-950/80 backdrop-blur-md px-4 py-2 text-xs shadow-xl">
-            <span className="font-bold text-emerald-200">
-              Arrived at Ramanagaram (RMGM) in {formatTime(telemetry.elapsedTimeS)} — Score{' '}
-              {telemetry.score}/1000
-            </span>
-            <button
-              type="button"
-              onClick={onReset}
-              className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1 font-bold text-white cursor-pointer"
-            >
-              Drive Again
-            </button>
-          </div>
-        )}
+        {telemetry.doorsOpen &&
+          telemetry.runStatus !== 'DWELLING' &&
+          telemetry.runStatus !== 'COMPLETED' &&
+          telemetry.nextStation?.code === 'RMGM' && (
+            <div className="pointer-events-auto mx-auto flex items-center gap-3 rounded-xl border border-emerald-400/60 bg-emerald-950/80 backdrop-blur-md px-4 py-2 text-xs shadow-xl">
+              <span className="font-semibold text-emerald-100">
+                Dwell Complete — Starter Signal Cleared! Press{' '}
+                <kbd className="rounded bg-slate-900 px-1.5 py-0.5 font-mono-tabular">O</kbd> to
+                close doors &amp; depart for RMGM.
+              </span>
+              <button
+                type="button"
+                onClick={onToggleDoors}
+                className="rounded-lg bg-emerald-400 hover:bg-emerald-300 px-3 py-1 font-bold text-slate-950 cursor-pointer"
+              >
+                Close Doors (O)
+              </button>
+            </div>
+          )}
       </div>
 
       {/* CENTER ~75% OF SCREEN LEFT COMPLETELY OPEN FOR 3D CAB VIEW */}

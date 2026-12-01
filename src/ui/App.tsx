@@ -1,8 +1,47 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SceneManager } from '../render/SceneManager';
 import { SimEngine } from '../sim/engine';
-import type { TelemetrySnapshot } from '../sim/types';
+import type { SimulationState, TelemetrySnapshot } from '../sim/types';
 import { CabHUD } from './CabHUD';
+import { RunSummaryModal, type RunSummaryData } from './RunSummaryModal';
+
+function buildRunSummary(state: Readonly<SimulationState>): RunSummaryData | null {
+  if (state.runStatus !== 'COMPLETED' && state.runStatus !== 'FAILED_SPAD') {
+    return null;
+  }
+
+  const kgiErr = state.stationStates['kgi']?.stopErrorM ?? null;
+  const rmgmErr = state.stationStates['rmgm']?.stopErrorM ?? null;
+
+  let stopAccuracyPenalty = 0;
+  for (const err of [kgiErr, rmgmErr]) {
+    if (err !== null && Math.abs(err) > 30) {
+      stopAccuracyPenalty += Math.min(100, Math.round((Math.abs(err) - 30) * 1.5));
+    }
+  }
+
+  const overspeedPenalty = Math.round(state.overspeedSeconds * 4);
+  const harshBrakingPenalty = state.harshBrakingCount * 25;
+  const finalScore = state.spadTriggered
+    ? 0
+    : Math.max(0, Math.round(state.score) - stopAccuracyPenalty);
+
+  return {
+    runStatus: state.runStatus,
+    elapsedTimeS: state.elapsedTimeS,
+    maxSpeedReachedKmh: state.maxSpeedReachedKmh,
+    overspeedSeconds: state.overspeedSeconds,
+    overspeedPenalty,
+    harshBrakingCount: state.harshBrakingCount,
+    harshBrakingPenalty,
+    kgiStopErrorM: kgiErr,
+    rmgmStopErrorM: rmgmErr,
+    stopAccuracyPenalty,
+    spadTriggered: state.spadTriggered,
+    spadSignalId: state.spadSignalId,
+    finalScore,
+  };
+}
 
 const HUD_REFRESH_INTERVAL_MS = 50; // ~20 Hz throttled HUD telemetry
 
@@ -168,6 +207,18 @@ export const App: React.FC = () => {
     };
   }, [syncSnapshot]);
 
+  const handleReset = useCallback(() => {
+    engineRef.current?.reset();
+    syncSnapshot();
+  }, [syncSnapshot]);
+
+  const runSummary = useMemo(() => {
+    if (telemetry.runStatus !== 'COMPLETED' && telemetry.runStatus !== 'FAILED_SPAD') {
+      return null;
+    }
+    return buildRunSummary(engineRef.current!.getState());
+  }, [telemetry]);
+
   return (
     <div className="fixed inset-0 bg-slate-950 overflow-hidden">
       {/* Full-screen Three.js 3D cab viewport */}
@@ -208,11 +259,12 @@ export const App: React.FC = () => {
           engineRef.current?.toggleHeadlight();
           syncSnapshot();
         }}
-        onReset={() => {
-          engineRef.current?.reset();
-          syncSnapshot();
-        }}
+        onReset={handleReset}
       />
+
+      {runSummary && (
+        <RunSummaryModal summary={runSummary} onDriveAgain={handleReset} />
+      )}
     </div>
   );
 };
