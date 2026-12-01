@@ -1,0 +1,128 @@
+{
+  "id": "sbc-rmgm",
+  "name": "KSR Bengaluru (SBC) — Ramanagaram (RMGM)",
+  "lengthM": 12000,
+  "stations": [
+    {
+      "id": "sbc",
+      "code": "SBC",
+      "name": "KSR Bengaluru City",
+      "distanceM": 0,
+      "platformLengthM": 500,
+      "stopMarkerM": 0,
+      "dwellSeconds": 0,
+      "isTerminus": false
+    },
+    {
+      "id": "kgi",
+      "code": "KGI",
+      "name": "Kengeri",
+      "distanceM": 5500,
+      "platformLengthM": 450,
+      "stopMarkerM": 5500,
+      "dwellSeconds": 20,
+      "isTerminus": false
+    },
+    {
+      "id": "rmgm",
+      "code": "RMGM",
+      "name": "Ramanagaram",
+      "distanceM": 12000,
+      "platformLengthM": 450,
+      "stopMarkerM": 12000,
+      "dwellSeconds": 0,
+      "isTerminus": true
+    }
+  ],
+  "speedZones": [
+    { "startM": 0, "endM": 650, "limitKmh": 45, "label": "SBC Yard Throat" },
+    { "startM": 650, "endM": 1800, "limitKmh": 85, "label": "Nayandahalli Section" },
+    { "startM": 1800, "endM": 4700, "limitKmh": 110, "label": "Mainline Up-Kengeri" },
+    { "startM": 4700, "endM": 6100, "limitKmh": 75, "label": "Kengeri Station Limits" },
+    { "startM": 6100, "endM": 10800, "limitKmh": 130, "label": "High-Speed Corridor" },
+    { "startM": 10800, "endM": 11600, "limitKmh": 75, "label": "Ramanagaram Approach" },
+    { "startM": 11600, "endM": 12400, "limitKmh": 30, "label": "RMGM Terminal Yard" }
+  ],
+  "gradients": [
+    { "startM": 0, "endM": 1200, "gradePerMille": 0.0 },
+    { "startM": 1200, "endM": 2800, "gradePerMille": 4.5 },
+    { "startM": 2800, "endM": 4500, "gradePerMille": -3.5 },
+    { "startM": 4500, "endM": 6000, "gradePerMille": 1.0 },
+    { "startM": 6000, "endM": 8200, "gradePerMille": 6.0 },
+    { "startM": 8200, "endM": 10500, "gradePerMille": -5.5 },
+    { "startM": 10500, "endM": 12400, "gradePerMille": -1.5 }
+  ],
+  "curvatures": [
+    { "startM": 0, "endM": 1000, "curvaturePerM": 0.0 },
+    { "startM": 1000, "endM": 2200, "curvaturePerM": 0.00045 },
+    { "startM": 2200, "endM": 4800, "curvaturePerM": 0.0 },
+    { "startM": 4800, "endM": 6200, "curvaturePerM": -0.00035 },
+    { "startM": 6200, "endM": 9600, "curvaturePerM": 0.0 },
+    { "startM": 9600, "endM": 11000, "curvaturePerM": 0.0004 },
+    { "startM": 11000, "endM": 12400, "curvaturePerM": 0.0 }
+  ],
+  "signals": [
+    {
+      "id": "SIG-SBC-S1",
+      "name": "SBC Advance Starter",
+      "distanceM": 700,
+      "kind": "STARTER"
+    },
+    {
+      "id": "SIG-AUTO-1",
+      "name": "Auto Block A-1",
+      "distanceM": 1900,
+      "kind": "AUTOMATIC"
+    },
+    {
+      "id": "SIG-AUTO-2",
+      "name": "Auto Block A-2",
+      "distanceM": 3200,
+      "kind": "AUTOMATIC"
+    },
+    {
+      "id": "SIG-KGI-H",
+      "name": "Kengeri Home",
+      "distanceM": 4600,
+      "kind": "HOME"
+    },
+    {
+      "id": "SIG-KGI-S",
+      "name": "Kengeri Starter",
+      "distanceM": 5850,
+      "kind": "STARTER",
+      "clearedByStationId": "kgi"
+    },
+    {
+      "id": "SIG-AUTO-3",
+      "name": "Auto Block A-3",
+      "distanceM": 7200,
+      "kind": "AUTOMATIC"
+    },
+    {
+      "id": "SIG-AUTO-4",
+      "name": "Auto Block A-4",
+      "distanceM": 8700,
+      "kind": "AUTOMATIC"
+    },
+    {
+      "id": "SIG-AUTO-5",
+      "name": "Auto Block A-5",
+      "distanceM": 10100,
+      "kind": "AUTOMATIC"
+    },
+    {
+      "id": "SIG-RMGM-H",
+      "name": "Ramanagaram Home",
+      "distanceM": 11300,
+      "kind": "HOME"
+    },
+    {
+      "id": "SIG-RMGM-E",
+      "name": "RMGM Buffer Stop",
+      "distanceM": 12180,
+      "kind": "TERMINAL",
+      "alwaysRed": true
+    }
+  ]
+}
